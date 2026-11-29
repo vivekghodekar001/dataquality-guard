@@ -1,6 +1,16 @@
-# dataquality-guard
+<p align="center"><img src="assets/banner.png" alt="dataquality-guard banner" width="100%"></p>
 
-**Dataset validation with a pass/fail report — schema checks, missing-value and range profiling, duplicate detection, and IQR outliers.**
+<h1 align="center">dataquality-guard</h1>
+<p align="center"><b>Dataset validation with a pass/fail report — schema checks, missing-value and range profiling, duplicate detection, and IQR outliers.</b></p>
+
+<p align="center">
+  <a href="https://github.com/vivekghodekar001/dataquality-guard/actions/workflows/ci.yml"><img src="https://github.com/vivekghodekar001/dataquality-guard/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/python-3.11-blue" alt="Python 3.11">
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License">
+  <a href="https://dataquality-guard.vercel.app"><img src="https://img.shields.io/badge/demo-live-brightgreen" alt="Live demo"></a>
+</p>
+
+<p align="center">🚀 <b>Live demo:</b> <a href="https://dataquality-guard.vercel.app">https://dataquality-guard.vercel.app</a></p>
 
 ## Features
 - Declarative schema: required fields, types, and numeric ranges
@@ -19,7 +29,7 @@ rows + schema ─► per-row checks ─► issues[]
 
 ## Quickstart
 ```bash
-git clone <this-repo-url>
+git clone https://github.com/vivekghodekar001/dataquality-guard.git
 cd dataquality-guard
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt pytest
@@ -57,3 +67,7 @@ Tests: 2 passed (including a clean dataset that passes).
 
 ## Tech stack
 Python, NumPy, pytest. MIT license.
+
+---
+
+<p align="right"><sub>Demo project · synthetic/bundled data · metrics measured from local runs</sub></p>
