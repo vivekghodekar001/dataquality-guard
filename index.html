@@ -29,6 +29,11 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 8px;b
 footer{max-width:1180px;margin:auto;padding:0 18px 22px;color:var(--mut);font-size:12.5px}
 code{background:var(--line);padding:1px 6px;border-radius:5px;font-size:12.5px}
 .hbar img{box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.numgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:4px 12px}
+.numgrid label{margin:8px 0 3px}
+.hint{font-size:12.5px;color:var(--mut)}
+input[type=file]{padding:7px}
+.err{color:#dc2626;font-weight:600}
 /* Liquid glass / glassmorphism */
 body.liquid{background:radial-gradient(circle at 15% 10%,rgba(45,212,191,.28),transparent 34%),radial-gradient(circle at 85% 0%,rgba(56,189,248,.25),transparent 32%),var(--bg)}
 body.liquid .card,body.liquid .kpi,body.glass .card,body.glass .kpi{background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.045));backdrop-filter:blur(16px) saturate(1.35);border-color:rgba(255,255,255,.22);box-shadow:0 18px 45px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.22)}
@@ -72,10 +77,16 @@ body.minimal .hbar img{box-shadow:none}
 <div class="grid"><div class="card"><h3>UCI Adult Census verdict</h3>
 <p class="big" style="color:#dc2626">FAILED</p><p><b>4,262</b> issues · <b>24</b> duplicates · 32,561 records</p>
 <label>Filter issues</label><select id="flt"><option value="">All types</option></select><div id="issues" style="max-height:300px;overflow:auto"></div></div>
-<div class="card"><h3>Validate your own CSV</h3><textarea id="csv" rows="6">age,workclass,income
+<div class="card"><h3>Validate your own CSV</h3>
+<label>Upload a .csv file</label><input type="file" id="csvf" accept=".csv,.txt">
+<label>…or paste CSV (header row first)</label><textarea id="csv" rows="6">age,workclass,income
 39,State-gov,<=50K
 50,?,<=50K
-38,Private,>50K</textarea><button class="go" id="vgo">Run checks</button><div id="vout"></div></div></div></section><section class="pane" id="p1">
+38,Private,>50K
+38,Private,>50K
+abc,Self-emp,<=50K</textarea>
+<label>Required columns (comma-separated; blank = all columns)</label><input id="req" placeholder="e.g. age, income">
+<button class="go" id="vgo">Run checks on my CSV</button><div id="vout"></div></div></div></section><section class="pane" id="p1">
 <div class="kpis"><div class="kpi"><b>32,561</b><span>Records</span></div><div class="kpi"><b>4,262</b><span>Issues</span></div><div class="kpi"><b>24</b><span>Duplicates</span></div><div class="kpi"><b>FAILED</b><span>Verdict</span></div></div>
 <div class="card" style="margin-top:14px"><h3>Missing values by column (full dataset)</h3><div id="miss"></div>
 <p>The "?" values in workclass, occupation and native_country are genuine missing data in the source census extract — the guard correctly fails the dataset until they are handled.</p></div></section><section class="pane" id="p2">
@@ -91,7 +102,14 @@ function renderIssues(){const t=$('flt').value;$('issues').innerHTML='<table><tr
 $('flt').onchange=renderIssues;renderIssues();
 const maxM=Math.max(...Object.values(M.missing_by_column));
 $('miss').innerHTML=Object.entries(M.missing_by_column).filter(([,v])=>v>0).map(([k,v])=>`<p>${k} — <b>${v}</b></p><div class="bar"><i style="width:${Math.round(v/maxM*100)}%"></i></div>`).join('');
-$('vgo').onclick=()=>{const lines=$('csv').value.trim().split('\n');const head=lines[0].split(',');const seen=new Set();let issues=0,dups=0;
-lines.slice(1).forEach(l=>{if(seen.has(l))dups++;seen.add(l);l.split(',').forEach(v=>{if(v.trim()==='?'||v.trim()==='')issues++})});
-$('vout').innerHTML=`<p class="big" style="color:${issues||dups?'#dc2626':'#16a34a'}">${issues||dups?'FAILED':'PASSED'}</p><p>${issues} missing values · ${dups} duplicates across ${lines.length-1} rows × ${head.length} columns</p>`};
+$('csvf').onchange=async e=>{const f=e.target.files[0];if(f)$('csv').value=await f.text()};
+$('vgo').onclick=()=>{const lines=$('csv').value.trim().split('\n').filter(l=>l.trim());if(lines.length<2){$('vout').innerHTML='<p class="err">Paste a header row plus at least one data row.</p>';return}
+const head=lines[0].split(',').map(x=>x.trim());const req=$('req').value.trim()?$('req').value.split(',').map(x=>x.trim()):head;
+const reqIdx=req.map(c=>head.indexOf(c)).filter(i=>i>=0);
+const rows=lines.slice(1).map(l=>l.split(','));const seen=new Set();let dups=0;const miss={};head.forEach(h=>miss[h]=0);
+rows.forEach(r=>{const key=r.join('|');if(seen.has(key))dups++;seen.add(key);reqIdx.forEach(i=>{const v=(r[i]||'').trim();if(v==='?'||v==='')miss[head[i]]++})});
+let typeIssues=0;head.forEach((h,i)=>{const vals=rows.map(r=>(r[i]||'').trim()).filter(v=>v&&v!=='?');const numeric=vals.filter(v=>!isNaN(Number(v))).length;if(vals.length&&numeric/vals.length>=0.8)typeIssues+=vals.length-numeric});
+const missingTotal=Object.values(miss).reduce((a,b)=>a+b,0);const fail=missingTotal||dups||typeIssues;
+$('vout').innerHTML=`<p class="big" style="color:${fail?'#dc2626':'#16a34a'}">${fail?'FAILED':'PASSED'}</p><p>${missingTotal} missing in required columns · ${dups} duplicate rows · ${typeIssues} wrong-type values · ${rows.length} rows × ${head.length} columns</p>`+
+'<table><tr><th>Required column</th><th>Missing</th></tr>'+reqIdx.map(i=>`<tr><td>${head[i]}</td><td>${miss[head[i]]}</td></tr>`).join('')+'</table>'};
 </script></body></html>

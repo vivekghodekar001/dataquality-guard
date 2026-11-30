@@ -27,6 +27,7 @@ A dataset validation gate that profiles real census data and fails the build on 
 - 4,262 real issues found in 32,561 census records
 - Missing-by-column profiling
 - Browser CSV validator for your own files
+- Input-first: upload or paste a CSV and choose required columns
 
 ## Architecture
 
