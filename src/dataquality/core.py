@@ -1,45 +1,43 @@
+"""Dataset validation gate, profiled on the real UCI Adult Census Income dataset."""
+import urllib.request
 import numpy as np
 
-SCHEMA = {"age": {"type": "number", "min": 0, "max": 120, "required": True},
-          "income": {"type": "number", "min": 0, "max": 1000000, "required": True},
-          "city": {"type": "string", "required": True}}
+ADULT_URL = "https://archive.ics.uci.edu/ml/machine-learning-databases/adult/adult.data"
+COLUMNS = ["age", "workclass", "fnlwgt", "education", "education_num", "marital", "occupation",
+           "relationship", "race", "sex", "capital_gain", "capital_loss", "hours_per_week", "native_country", "income"]
+NUMERIC_RANGES = {"age": (17, 90), "education_num": (1, 16), "hours_per_week": (1, 99),
+                  "capital_gain": (0, 99999), "capital_loss": (0, 4356)}
+REQUIRED = ["workclass", "occupation", "native_country"]
 
-def make_dataset(n=200, seed=4):
-    # Synthetic dataset with deliberately planted quality issues.
-    rng = np.random.default_rng(seed)
-    cities = ["Pune", "Mumbai", "Delhi", "Bengaluru"]
-    rows = [{"age": float(rng.integers(18, 80)), "income": float(rng.integers(20000, 90000)),
-             "city": cities[i % 4]} for i in range(n)]
-    rows[3]["age"] = None                 # missing value
-    rows[7]["income"] = -500.0            # out of range
-    rows[11]["age"] = 250.0               # out of range / outlier
-    rows[20] = dict(rows[19])             # duplicate row
-    rows[31]["city"] = ""                 # empty string
+def parse_adult(text):
+    rows = []
+    for line in text.splitlines():
+        p = [v.strip() for v in line.split(",")]
+        if len(p) == 15: rows.append(dict(zip(COLUMNS, p)))
     return rows
 
-def profile(rows, schema=SCHEMA):
-    issues = []
-    seen = set(); duplicates = 0
-    for i, row in enumerate(rows):
-        key = tuple(sorted((k, str(v)) for k, v in row.items()))
-        if key in seen: duplicates += 1
+def load_adult():
+    req = urllib.request.Request(ADULT_URL, headers={"User-Agent": "Mozilla/5.0"})
+    return parse_adult(urllib.request.urlopen(req, timeout=120).read().decode())
+
+def profile(rows):
+    issues = []; seen = set(); dup = 0
+    for i, r in enumerate(rows):
+        key = tuple(r.get(c, "") for c in COLUMNS)
+        if key in seen: dup += 1
         seen.add(key)
-        for col, rule in schema.items():
-            val = row.get(col)
-            if rule.get("required") and (val is None or val == ""):
-                issues.append({"row": i, "column": col, "issue": "missing_required"})
-                continue
-            if rule["type"] == "number" and val is not None:
-                if not isinstance(val, (int, float)):
-                    issues.append({"row": i, "column": col, "issue": "wrong_type"})
-                elif val < rule["min"] or val > rule["max"]:
-                    issues.append({"row": i, "column": col, "issue": "out_of_range"})
+        for c in REQUIRED:
+            if r.get(c) in ("?", "", None): issues.append({"row": i, "column": c, "issue": "missing_required"})
+        for c, (lo, hi) in NUMERIC_RANGES.items():
+            try: v = float(r[c])
+            except (ValueError, TypeError, KeyError):
+                issues.append({"row": i, "column": c, "issue": "wrong_type"}); continue
+            if v < lo or v > hi: issues.append({"row": i, "column": c, "issue": "out_of_range"})
     outliers = {}
-    for col, rule in schema.items():
-        if rule["type"] != "number": continue
-        vals = np.array([r[col] for r in rows if isinstance(r.get(col), (int, float))])
-        q1, q3 = np.percentile(vals, [25, 75]); iqr = q3 - q1
-        outliers[col] = int(((vals < q1 - 1.5 * iqr) | (vals > q3 + 1.5 * iqr)).sum())
-    passed = len(issues) == 0 and duplicates == 0
-    return {"passed": passed, "n_rows": len(rows), "n_issues": len(issues),
-            "duplicates": duplicates, "iqr_outliers": outliers, "issues": issues}
+    for c in NUMERIC_RANGES:
+        vals = np.array([float(r[c]) for r in rows if str(r.get(c, "")).replace(".", "", 1).replace("-", "", 1).isdigit()])
+        q1, q3 = np.quantile(vals, [0.25, 0.75]); iqr = q3 - q1
+        outliers[c] = int(((vals < q1 - 1.5 * iqr) | (vals > q3 + 1.5 * iqr)).sum())
+    return {"passed": len(issues) == 0 and dup == 0, "n_rows": len(rows), "n_issues": len(issues),
+            "duplicates": dup, "iqr_outliers": outliers, "issues": issues,
+            "missing_by_column": {c: sum(1 for r in rows if r.get(c) in ("?", "", None)) for c in REQUIRED}}
