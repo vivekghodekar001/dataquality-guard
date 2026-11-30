@@ -1,4 +1,5 @@
-import json, sys
-sys.path.insert(0, "src")
-from dataquality.core import make_dataset, profile
-print(json.dumps({"synthetic_dataset_profile": profile(make_dataset())}, indent=2))
+from dataquality.core import load_adult, profile
+
+if __name__ == "__main__":
+    rep = profile(load_adult())
+    print({k: rep[k] for k in ("passed", "n_rows", "n_issues", "duplicates", "missing_by_column")})
